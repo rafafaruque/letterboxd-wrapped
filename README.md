@@ -1,67 +1,94 @@
-# Letterboxd Wrapped — backend
+# Letterboxd Wrapped 🎬
 
-Pulls a public Letterboxd diary, enriches each film via TMDB (+ Letterboxd's
-own genre/theme tags), and outputs a single JSON file with:
+An animated "Spotify Wrapped"-style web app that generates a personalized summary of your movie-watching year. Just enter your Letterboxd username and watch your stats come to life.
 
-- **stats**: total films, hours watched, rewatches, average rating, top
-  genres/themes/directors/actors, decade breakdown, highest & lowest rated
-- **recommendations**: unwatched films ranked by overlap with your top-rated
-  films
+**See your:** total films watched, hours spent, top genres/directors/actors, highest/lowest rated films, decade breakdown, and personalized recommendations.
 
-This is the engine, not the website yet — it's a CLI that writes `wrapped.json`.
-The frontend (the animated reveal) reads that file; we haven't built it yet.
+## Tech Stack
 
-## Setup
+- **Backend:** Python (Flask API, Playwright scraper, TMDB integration)
+- **Frontend:** React, Vite, Framer Motion animations
+- **Architecture:** Full-stack with REST API, real-time data generation
 
+## Quick Start
+
+### Prerequisites
+- Python 3.9+
+- Node.js 18+
+- TMDB API key (free at https://www.themoviedb.org/settings/api)
+
+### Setup
+
+1. **Clone & install dependencies**
 ```bash
+git clone https://github.com/YOUR_USERNAME/letterboxd-wrapped.git
+cd letterboxd-wrapped
+
+# Backend dependencies
 pip install -r requirements.txt
+
+# Frontend dependencies
+npm install
 ```
 
-Get a free TMDB API key: https://www.themoviedb.org/settings/api (choose
-"Developer", approval is near-instant for personal projects).
+2. **Add your TMDB API key**
+```bash
+cp .env.example .env
+# Edit .env and paste your TMDB v3 API key
+```
 
-## Usage
+3. **Start both servers**
+
+**Terminal 1 — Backend (Flask on port 5000):**
+```bash
+python3 app.py
+```
+
+**Terminal 2 — Frontend (Vite on port 3000):**
+```bash
+npm run dev
+```
+
+4. **Open http://localhost:3000 and generate your wrapped!**
+
+## Features
+
+✨ **10-screen animated experience:**
+- Intro splash screen
+- Overall stats (films, hours, ratings)
+- Top genres, directors, and actors
+- Highest & lowest rated films
+- Decade breakdown chart
+- Personalized recommendations
+- Credits screen
+
+🚀 **Performance optimized:**
+- Playwright for Cloudflare bypass
+- Intelligent film matching (year-aware)
+- ~2 mins for 185+ film diaries
+
+🔑 **Shareable setup:**
+- One TMDB key shared across users
+- Others just enter their username
+- No API key sharing needed
+
+## How It Works
+
+1. **Scraping:** Playwright scrapes your public Letterboxd diary
+2. **Enrichment:** TMDB API provides cast, director, genres, posters, recommendations
+3. **Processing:** Stats aggregation, film matching, recommendation ranking
+4. **Display:** React frontend with Framer Motion animations
+
+## Notes
+
+- Your Letterboxd profile must be **public**
+- TMDB API is free and instant to set up
+- Request delays are intentionally respectful to servers
+- Letterboxd ToS technically prohibits scraping (but this is how most Letterboxd projects work)
+
+## Build for Production
 
 ```bash
-# first run: limit to ~15 films so you can check things work before
-# waiting on (or rate-limiting into) a whole diary
-python main.py your_username YOUR_TMDB_KEY --limit 15
-
-# full run once that looks right
-python main.py your_username YOUR_TMDB_KEY --out wrapped.json
+npm run build
+# Output goes to dist/
 ```
-
-Progress prints to the terminal as it goes (this can take a while for a big
-diary — it's making one request per unique film to Letterboxd and one to
-TMDB, on purpose, with a delay between requests).
-
-## If `get_diary()` comes back empty
-
-This is the single most likely failure point, because I wrote `scraper.py`
-without being able to load a live Letterboxd page to confirm the markup.
-If it happens:
-
-1. Confirm the profile is public and the username is spelled right —
-   `ScrapeError` will fire on a 404.
-2. Open `https://letterboxd.com/{username}/films/diary/` in a browser, view
-   source, and find one diary row. Compare its actual HTML to what
-   `get_diary()` in `scraper.py` is looking for (`tr.diary-entry-row`, a
-   `data-film-slug` attribute, a `.rating` element with a `rated-N` class).
-3. Update the selector(s) that don't match. The function is written so each
-   piece of data (slug, title, year, rating, date, rewatch, liked) is pulled
-   independently — if one field is off, the others should still work.
-
-Same idea applies to `get_film_genres_and_themes()` if themes come back empty.
-
-## The ToS thing, briefly
-
-Letterboxd's Terms of Use technically prohibit automated scraping. This is
-the option you picked, and it's how most existing Letterboxd side projects
-work in practice, but it's worth remembering: keep request volume reasonable,
-and don't be surprised if a Letterboxd redesign breaks the selectors above
-without warning.
-
-## Next up
-
-The frontend — an animated, story-style reveal that reads `wrapped.json` and
-walks through the stats and recommendations one screen at a time.
