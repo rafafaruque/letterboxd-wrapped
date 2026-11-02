@@ -1,153 +1,94 @@
-import { useState, useEffect } from 'react'
-import { AnimatePresence } from 'framer-motion'
-import Home from './screens/Home'
-import Splash from './screens/Splash'
-import Stats from './screens/Stats'
-import TopGenres from './screens/TopGenres'
-import TopDirectors from './screens/TopDirectors'
-import TopActors from './screens/TopActors'
-import HighestRated from './screens/HighestRated'
-import LowestRated from './screens/LowestRated'
-import DecadeBreakdown from './screens/DecadeBreakdown'
-import Recommendations from './screens/Recommendations'
-import Credits from './screens/Credits'
-import './App.css'
-
-const SCREENS = [
-  { id: 'splash', Component: Splash },
-  { id: 'stats', Component: Stats },
-  { id: 'genres', Component: TopGenres },
-  { id: 'directors', Component: TopDirectors },
-  { id: 'actors', Component: TopActors },
-  { id: 'highest-rated', Component: HighestRated },
-  { id: 'lowest-rated', Component: LowestRated },
-  { id: 'decades', Component: DecadeBreakdown },
-  { id: 'recommendations', Component: Recommendations },
-  { id: 'credits', Component: Credits },
-]
+import { useEffect, useRef, useState } from "react";
+import { MotionConfig } from "framer-motion";
+import Home from "./screens/Home";
+import Annual from "./components/Annual";
+import Loading from "./components/Loading";
+import { requestJSON } from "./api";
+import { APIError } from "./errors";
+import "./App.css";
 
 export default function App() {
-  const [screen, setScreen] = useState(0)
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
-  const [showHome, setShowHome] = useState(true)
-
-  useEffect(() => {
-    // Try to load pre-generated wrapped.json
-    const loadData = async () => {
-      try {
-        const response = await fetch('/wrapped.json')
-        if (response.ok) {
-          const json = await response.json()
-          console.log('Loaded wrapped.json, skipping home screen')
-          setData(json)
-          setShowHome(false)
-        } else {
-          console.log('No wrapped.json found, showing home screen')
-        }
-      } catch (err) {
-        console.log('Error loading wrapped.json:', err)
-        // No pre-generated wrapped, show home screen
-      }
-    }
-    loadData()
-  }, [])
-
-  const handleHomeSubmit = async (username) => {
-    setLoading(true)
-    setError(null)
-
+  const [data, setData] = useState(null);
+  const [job, setJob] = useState(null);
+  const [error, setError] = useState("");
+  const [lastInput, setLastInput] = useState(null);
+  const run = useRef(0);
+  useEffect(
+    () => () => {
+      run.current += 1;
+    },
+    [],
+  );
+  const reset = () => {
+    run.current += 1;
+    setData(null);
+    setJob(null);
+    setError("");
+    setLastInput(null);
+    window.scrollTo(0, 0);
+  };
+  async function submit(username, year) {
+    const token = ++run.current;
+    setLastInput({ username, year });
+    setError("");
+    setData(null);
+    setJob({ stage: "reading your diary", progress: null });
     try {
-      const response = await fetch('http://localhost:5000/api/wrapped', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username }),
-      })
-
-      if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || `HTTP ${response.status}`)
+      const { job_id } = await requestJSON("/api/wrapped", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, year }),
+      });
+      const started = Date.now();
+      while (run.current === token) {
+        if (Date.now() - started > 20 * 60 * 1000)
+          throw new Error("This run took too long. Please try again.");
+        const status = await requestJSON(`/api/wrapped/${job_id}/status`);
+        if (run.current !== token) return;
+        setJob(status);
+        if (status.status === "error") throw new APIError(status.error);
+        if (status.status === "complete") {
+          const result = await requestJSON(`/api/wrapped/${job_id}`);
+          if (run.current === token) {
+            setData(result);
+            setJob(null);
+            window.scrollTo(0, 0);
+          }
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
       }
-
-      const json = await response.json()
-      setData(json)
-      setShowHome(false)
-      setScreen(0)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
+    } catch (failure) {
+      if (run.current === token) {
+        setError(failure.message);
+        setJob(null);
+      }
     }
   }
-
-  if (showHome) {
-    return (
+  return (
+    <MotionConfig reducedMotion="user">
       <div className="app">
-        <AnimatePresence mode="wait">
-          <Home key="home" onSubmit={handleHomeSubmit} loading={loading} />
-        </AnimatePresence>
-        {error && (
-          <div className="error-toast">
-            <p>{error}</p>
-            <button onClick={() => setError(null)}>Dismiss</button>
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
+        <header className="masthead">
+          <button className="wordmark" onClick={reset}>
+            LETTERBOXD WRAPPED<span>YOUR YEAR IN FILM</span>
+          </button>
+          <div className="dots" aria-hidden="true">
+            <b />
+            <b />
+            <b />
           </div>
+        </header>
+        {data ? (
+          <Annual data={data} onReset={reset} />
+        ) : job ? (
+          <Loading job={job} onCancel={reset} />
+        ) : (
+          <Home onSubmit={submit} error={error} initialInput={lastInput} />
         )}
       </div>
-    )
-  }
-
-  if (!data) {
-    return <div className="loading">Loading your wrapped...</div>
-  }
-
-  const CurrentScreen = SCREENS[screen].Component
-  const isLast = screen === SCREENS.length - 1
-  const isFirst = screen === 0
-
-  const handleNext = () => {
-    if (!isLast) setScreen(screen + 1)
-  }
-
-  const handlePrev = () => {
-    if (!isFirst) setScreen(screen - 1)
-  }
-
-  return (
-    <div className="app">
-      <AnimatePresence mode="wait">
-        <CurrentScreen key={SCREENS[screen].id} data={data} />
-      </AnimatePresence>
-
-      <div className="controls">
-        <button
-          onClick={handlePrev}
-          disabled={isFirst}
-          className="nav-btn prev-btn"
-          aria-label="Previous"
-        >
-          ← Previous
-        </button>
-
-        <div className="progress">
-          <span className="current">{screen + 1}</span>
-          <span className="slash">/</span>
-          <span className="total">{SCREENS.length}</span>
-        </div>
-
-        <button
-          onClick={handleNext}
-          disabled={isLast}
-          className="nav-btn next-btn"
-          aria-label="Next"
-        >
-          Next →
-        </button>
-      </div>
-
-      <div className="keyboard-hint">
-        Use ← → or arrow keys to navigate
-      </div>
-    </div>
-  )
+    </MotionConfig>
+  );
 }

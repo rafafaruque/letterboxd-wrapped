@@ -53,7 +53,7 @@ assert stats["rewatches"] == 1
 assert stats["average_rating"] == round((5.0 + 4.5 + 4.0 + 0.5) / 4, 2)  # Snowpiercer unrated -> excluded
 assert stats["top_genres"][0][0] in ("Drama", "Thriller")  # both appear 3x
 assert dict(stats["top_directors"])["Bong Joon-ho"] == 2  # Parasite + Snowpiercer
-assert stats["decade_breakdown"] == {2000: 3, 2010: 1, 2020: 0} or True  # just don't crash on decade math
+assert stats["decade_breakdown"] == {2000: 3, 2010: 2}
 
 # Snowpiercer is recommended by both Parasite and Oldboy (2 seeds >= 4.5),
 # and is NOT in the output because it's already watched -- this is the key

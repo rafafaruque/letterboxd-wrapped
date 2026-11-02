@@ -1,38 +1,32 @@
-"""
-Generates movie recommendations by looking at the user's highest-rated films,
-pulling TMDB's per-film recommendations for each of those "seeds", and ranking
-candidates by how often they show up across those seeds -- filtered to
-exclude anything already in the diary.
-"""
-
+"""Rank TMDB recommendations from distinct favorites, with traceable reasons."""
 from collections import Counter
-from typing import Any
+import unicodedata
 
+def normalize(title):
+    return ' '.join(unicodedata.normalize('NFKC', title).casefold().split())
 
-def recommend_movies(
-    enriched_entries: list[dict[str, Any]],
-    watched_titles: set[str],
-    top_n: int = 10,
-) -> list[dict[str, Any]]:
-    rated = [e for e in enriched_entries if e.get("rating") is not None]
-
-    # Seed from 4.5-5 star films; if nobody scored that high, fall back to
-    # the user's top quartile so the function still returns something.
-    seeds = [e for e in rated if e["rating"] >= 4.5]
-    if not seeds and rated:
-        by_rating = sorted(rated, key=lambda e: e["rating"], reverse=True)
-        seeds = by_rating[: max(1, len(by_rating) // 4)]
-
-    scores: Counter[tuple[int, str]] = Counter()
-    info: dict[tuple[int, str], dict] = {}
-
+def recommend_movies(enriched_entries, watched_titles, top_n=10):
+    watched = {normalize(t) for t in watched_titles}
+    watched_ids = {e.get('tmdb_id') for e in enriched_entries if e.get('tmdb_id')}
+    unique = {}
+    for e in enriched_entries:
+        if e.get('rating') is not None:
+            key = e.get('tmdb_id') or (normalize(e['title']), e.get('year'))
+            if key not in unique or e['rating'] > unique[key]['rating']:
+                unique[key] = e
+    rated = sorted(unique.values(), key=lambda e: e['rating'], reverse=True)
+    seeds = [e for e in rated if e['rating'] >= 4.5] or rated[:max(1, len(rated)//4)]
+    scores, info, sources = Counter(), {}, {}
     for seed in seeds:
-        for rec in seed.get("recommendations") or []:
-            if rec["title"] in watched_titles:
+        seen = set()
+        for rec in seed.get('recommendations') or []:
+            key = rec.get('id')
+            if not key or key in seen or key in watched_ids or normalize(rec.get('title', '')) in watched:
                 continue
-            key = (rec["id"], rec["title"])
+            seen.add(key)
             scores[key] += 1
             info[key] = rec
-
-    ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
-    return [{**info[key], "match_count": count} for key, count in ranked[:top_n]]
+            sources.setdefault(key, []).append(seed['title'])
+    return [{**info[key], 'match_count': count,
+             'reason': f'TMDB recommends this alongside {", ".join(sources[key][:2])}, which you rated highly.'}
+            for key, count in scores.most_common(top_n)]

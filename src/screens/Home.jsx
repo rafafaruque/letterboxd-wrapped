@@ -1,103 +1,73 @@
-import { useState } from 'react'
-import { motion } from 'framer-motion'
-import './Home.css'
-
-const container = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-      delayChildren: 0.2,
-    },
-  },
-}
-
-const item = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.8 } },
-}
-
-export default function Home({ onSubmit, loading }) {
-  const [username, setUsername] = useState('')
-  const [error, setError] = useState('')
-
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    setError('')
-
-    if (!username.trim()) {
-      setError('Please enter your Letterboxd username')
-      return
+import { useState } from "react";
+const currentYear = new Date().getFullYear();
+export default function Home({ onSubmit, error, initialInput }) {
+  const [username, setUsername] = useState(initialInput?.username || "");
+  const [year, setYear] = useState(initialInput?.year || currentYear);
+  const [validation, setValidation] = useState("");
+  function submit(event) {
+    event.preventDefault();
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(username.trim())) {
+      setValidation("Enter your username, rather than a profile URL.");
+      return;
     }
-
-    onSubmit(username.trim())
+    setValidation("");
+    onSubmit(username.trim(), year);
   }
-
   return (
-    <motion.div
-      className="home"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.5 }}
-    >
-      <motion.div className="home-content" variants={container} initial="hidden" animate="show">
-        <motion.div className="home-icon" variants={item}>
-          🎬
-        </motion.div>
-
-        <motion.h1 variants={item}>
-          Your Letterboxd<br />Wrapped
-        </motion.h1>
-
-        <motion.p className="home-subtitle" variants={item}>
-          See your movie year in one beautiful story
-        </motion.p>
-
-        <motion.form onSubmit={handleSubmit} className="home-form" variants={item}>
-          <div className="form-group">
-            <label htmlFor="username">Letterboxd Username</label>
+    <main id="main" className="landing">
+      <div className="landing-copy">
+        <h1>See your year through the films you watched.</h1>
+        <p className="lede">
+          Turn your Letterboxd diary into a visual yearly recap.
+        </p>
+        <form onSubmit={submit} className="entry-form">
+          <div className="year-field">
+            <label htmlFor="year">Year</label>
+            <select
+              id="year"
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+            >
+              {Array.from(
+                { length: currentYear - 1899 },
+                (_, i) => currentYear - i,
+              ).map((y) => (
+                <option key={y}>{y}</option>
+              ))}
+            </select>
+          </div>
+          <label htmlFor="username" className="visually-hidden">
+            Letterboxd username
+          </label>
+          <div className="input-row">
+            <span aria-hidden="true">@</span>
             <input
               id="username"
-              type="text"
-              placeholder="your_username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              disabled={loading}
-              autoFocus
+              placeholder="your_username"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck="false"
+              required
+              maxLength={40}
+              aria-describedby="username-note form-error"
+              aria-invalid={Boolean(validation || error)}
             />
-            <span className="hint">Your profile must be public</span>
+            <button type="submit">
+              Create my wrapped <span>↗</span>
+            </button>
           </div>
-
-          {error && <div className="error-message">{error}</div>}
-
-          <button type="submit" disabled={loading} className="submit-btn">
-            {loading ? 'Generating...' : 'Generate My Wrapped'}
-          </button>
-        </motion.form>
-
-        <motion.p className="home-note" variants={item}>
-          This may take a minute or two depending on your diary size.
-        </motion.p>
-      </motion.div>
-
-      <motion.div
-        className="floating-orb orb-1"
-        animate={{
-          y: [0, -20, 0],
-          x: [-10, 10, -10],
-        }}
-        transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-      />
-      <motion.div
-        className="floating-orb orb-2"
-        animate={{
-          y: [0, 20, 0],
-          x: [10, -10, 10],
-        }}
-        transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
-      />
-    </motion.div>
-  )
+          <p id="username-note" className="note">
+            Enter a public Letterboxd username.
+          </p>
+          <div id="form-error" role="alert">
+            {(validation || error) && (
+              <p className="error-message">{validation || error}</p>
+            )}
+          </div>
+        </form>
+      </div>
+    </main>
+  );
 }
